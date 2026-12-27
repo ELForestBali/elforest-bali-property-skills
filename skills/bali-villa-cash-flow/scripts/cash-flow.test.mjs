@@ -1,0 +1,13 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {calculate} from "./cash-flow.mjs";
+const example = {mode:"night",premium:2000,setup:200,closing:100,contingency:0,leaseYears:20,years:20,available:300,occupancy:.6,rate:1.5,bookingShare:.05,managementShare:.15,fixedCosts:90,fixedTax:20,grossTaxShare:0,debt:0};
+const approx = (a,b) => assert.ok(Math.abs(a-b)<1e-10, `${a} != ${b}`);
+test("explicit hypothetical example",()=>{const r=calculate(example); assert.equal(r.gross,270);approx(r.noi,126);approx(r.netCash,106);approx(r.breakevenOccupancy,110/360);approx(r.grossYield,270/2300);approx(r.netCashYield,106/2300);approx(r.simplePayback,2300/106);assert.equal(r.paybackWithinLease,false);approx(r.cumulativeNetCash,-180)});
+test("zero occupancy is negative cash flow, no payback",()=>{const r=calculate({...example,occupancy:0});assert.equal(r.netCash,-110);assert.equal(r.simplePayback,null)});
+test("fee and tax total >=100% gives undefined break-even",()=>assert.equal(calculate({...example,bookingShare:.8,managementShare:.2}).breakevenOccupancy,null));
+test("no available nights gives undefined break-even",()=>assert.equal(calculate({...example,available:0}).breakevenOccupancy,null));
+test("zero capital gives undefined yields",()=>{const r=calculate({...example,premium:0,setup:0,closing:0});assert.equal(r.grossYield,null);assert.equal(r.netCashYield,null)});
+test("time beyond lease rejected",()=>assert.throws(()=>calculate({...example,years:21}),RangeError));
+test("missing or nonnumeric values rejected",()=>{for(const occupancy of [undefined,null,"0.6",NaN,Infinity,1.1,-.1])assert.throws(()=>calculate({...example,occupancy}),RangeError)});
+test("monthly model and unattainable breakeven",()=>{const r=calculate({...example,mode:"month",available:12,occupancy:.5,rate:1});assert.equal(r.gross,6);assert.equal(r.breakevenAttainable,false);assert.throws(()=>calculate({...example,mode:"month",available:13}),RangeError)});
